@@ -7,48 +7,71 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
-
-    strategy:
-      fail-fast: true
-      matrix:
-        device: [m31]
-        ksu: [1]
-
-    name: Build for ${{ matrix.device }} KSU=${{ matrix.ksu }}
+    timeout-minutes: 300
 
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 1
-          submodules: recursive
+          submodules: false
+
+      - name: Fix KernelSU Repository
+        run: |
+          echo "Fixing KernelSU submodule URL"
+
+          git config -f .gitmodules \
+            submodule.KernelSU.url \
+            https://github.com/col83/backslashxx-KernelSU.git
+
+          git submodule sync --recursive
+          git submodule update --init --recursive
+
+          test -f KernelSU/kernel/Kconfig
+
+          echo "KernelSU source loaded successfully"
 
       - name: Setup dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            bison flex libssl-dev libarchive-tools \
-            git curl make bc zstd
+            bash git make bc bison flex \
+            libssl-dev libarchive-tools zstd \
+            curl wget python3
 
       - name: Setup Toolchains
         run: |
           mkdir -p toolchain
           cd toolchain
-          echo "Download antman and sync"
-          bash <(curl -fsSL "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S=05012024
-          echo "Done"
 
-      - name: Run build
+          echo "Downloading Neutron Clang"
+
+          curl -fsSLo antman \
+            https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman
+
+          chmod +x antman
+          ./antman -S=05012024
+
+          echo "Toolchain setup completed"
+
+      - name: Build Samsung M31 KernelSU
         run: |
+          chmod +x build.sh
+
           DEVICE=m31 KSU=1 OLD=0 ./build.sh -c
 
-      - name: Verify ZIP
+      - name: Verify Kernel ZIP
         run: |
+          echo "Checking kernel output"
+
+          find AnyKernel3 -type f -name "N*.zip" -print
+
           find AnyKernel3 -type f -name "N*.zip" | grep -q .
 
-      - name: Upload kernel
+      - name: Upload Kernel
         uses: actions/upload-artifact@v4
         with:
-          name: N_kernel-m31_Clang_18
+          name: Samsung-M31-KernelSU
           path: AnyKernel3/N*.zip
           if-no-files-found: error
+          retention-days: 7
