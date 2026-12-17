@@ -1,18 +1,20 @@
-name: build
+name: Build Samsung M31 KernelSU
 
 on:
-
   workflow_dispatch:
   push:
+
 jobs:
   build:
     runs-on: ubuntu-24.04
+
     strategy:
       fail-fast: true
       matrix:
         device: [m31]
         ksu: [1]
-    name: "🚧 Build for ${{matrix.device}} KSU=${{matrix.ksu}}"
+
+    name: Build for ${{ matrix.device }} KSU=${{ matrix.ksu }}
 
     steps:
       - name: Checkout source
@@ -20,25 +22,31 @@ jobs:
         with:
           fetch-depth: 1
           submodules: recursive
-      - uses: szenius/set-timezone@v2.0
-        with:
-          timezoneLinux: "Asia/Kolkata"
+
+      - name: Setup dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bison flex libssl-dev libarchive-tools \
+            git curl make bc zstd
 
       - name: Setup Toolchains
         run: |
-          sudo apt update
-          sudo apt install bison flex libssl-dev libarchive-tools -y
           mkdir -p toolchain
           cd toolchain
-          echo 'Download antman and sync'
-          bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S=05012024
-          echo 'Done'
+          echo "Download antman and sync"
+          bash <(curl -fsSL "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S=05012024
+          echo "Done"
 
       - name: Run build
         run: |
-          DEVICE=${{ matrix.device }} KSU=${{ matrix.ksu }} OLD=0 ./build.sh -c
+          DEVICE=m31 KSU=1 OLD=0 ./build.sh -c
 
-                 - name: Upload kernel
+      - name: Verify ZIP
+        run: |
+          find AnyKernel3 -type f -name "N*.zip" | grep -q .
+
+      - name: Upload kernel
         uses: actions/upload-artifact@v4
         with:
           name: N_kernel-m31_Clang_18
